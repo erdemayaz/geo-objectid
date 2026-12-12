@@ -1,10 +1,17 @@
 {
     "name": "geo-objectid",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "description": "Geographical data as ObjectId",
     "main": "index.js",
+    "types": "./index.d.ts",
     "repository": "erdemayaz/geo-objectid",
     "exports": "./index.js",
+    "files": [
+        "index.js",
+        "index.d.ts",
+        "README.md",
+        "LICENSE"
+    ],
     "scripts": {
         "test": "standard && node ./test.js"
     },
