@@ -299,6 +299,96 @@ test('survives 1000 deterministic pseudo-random round-trips within 1e-8 precisio
   }
 })
 
+// 11. isValid tests
+test('isValid accepts valid geo-objectids including corners and uppercase', () => {
+  assert.strictEqual(GeObjectId.isValid('030ce81b9c04dda6a5e00015'), true)
+  assert.strictEqual(GeObjectId.isValid('030CE81B9C04DDA6A5E00015'), true)
+  assert.strictEqual(GeObjectId.isValid('000000000000000000000000'), true)
+  assert.strictEqual(GeObjectId.isValid('0430e234000861c46800ffff'), true)
+})
+
+test('isValid rejects malformed strings, non-strings, and out-of-bounds 24-hex ids', () => {
+  const invalid = [
+    '',
+    'invalid',
+    '030ce81b9c04dda6a5e0001',
+    '030ce81b9c04dda6a5e00015 ',
+    null,
+    undefined,
+    12345,
+    {},
+    'ffffffffffffffffffffffff',
+    '65512345abcdef1234567890',
+    '0430e2340100000000000000',
+    '00000000000861c468010000'
+  ]
+  for (const value of invalid) {
+    assert.strictEqual(GeObjectId.isValid(value), false)
+  }
+})
+
+// 12. distance tests
+test('distance returns 0 for identical coordinates regardless of radius', () => {
+  const a = GeObjectId.encodePoint(41.014399, 28.9855536, 10)
+  const b = GeObjectId.encodePoint(41.014399, 28.9855536, 500)
+  assert.strictEqual(GeObjectId.distance(a, a), 0)
+  assert.strictEqual(GeObjectId.distance(a, b), 0)
+})
+
+test('distance calculates great-circle distance in meters symmetrically', () => {
+  const origin = GeObjectId.encodePoint(0, 0)
+  const oneDegLon = GeObjectId.encodePoint(0, 1)
+  const distAB = GeObjectId.distance(origin, oneDegLon)
+  const distBA = GeObjectId.distance(oneDegLon, origin)
+
+  assert.strictEqual(distAB, distBA)
+  assert(Math.abs(distAB - 111194.93) < 1)
+})
+
+test('distance handles antipodal points without returning NaN', () => {
+  const a = GeObjectId.encodePoint(0, 0)
+  const b = GeObjectId.encodePoint(0, 180)
+  const dist = GeObjectId.distance(a, b)
+  assert(Number.isFinite(dist))
+  assert(Math.abs(dist - Math.PI * 6371000) < 1)
+})
+
+test('distance returns null when either input is invalid', () => {
+  const valid = GeObjectId.encodePoint(41.014399, 28.9855536)
+  assert.strictEqual(GeObjectId.distance(valid, 'invalid'), null)
+  assert.strictEqual(GeObjectId.distance('invalid', valid), null)
+  assert.strictEqual(GeObjectId.distance(valid, 'ffffffffffffffffffffffff'), null)
+  assert.strictEqual(GeObjectId.distance(null, undefined), null)
+})
+
+// 13. contains tests
+test('contains checks whether a point lies within the circle radius', () => {
+  const center = GeObjectId.encodePoint(41.014399, 28.9855536, 500)
+  const nearby = GeObjectId.encodePoint(41.015399, 28.9855536) // ~111m
+  const far = GeObjectId.encodePoint(41.030000, 28.9855536) // ~1.73km
+
+  assert.strictEqual(GeObjectId.contains(center, center), true)
+  assert.strictEqual(GeObjectId.contains(center, nearby), true)
+  assert.strictEqual(GeObjectId.contains(center, far), false)
+})
+
+test('contains with rad 0 matches only exact same coordinates', () => {
+  const zeroRad = GeObjectId.encodePoint(41.014399, 28.9855536, 0)
+  const samePoint = GeObjectId.encodePoint(41.014399, 28.9855536, 100)
+  const slightlyDifferent = GeObjectId.encodePoint(41.014400, 28.9855536, 0)
+
+  assert.strictEqual(GeObjectId.contains(zeroRad, samePoint), true)
+  assert.strictEqual(GeObjectId.contains(zeroRad, slightlyDifferent), false)
+})
+
+test('contains returns false for invalid inputs', () => {
+  const valid = GeObjectId.encodePoint(41.014399, 28.9855536, 500)
+  assert.strictEqual(GeObjectId.contains(valid, 'invalid'), false)
+  assert.strictEqual(GeObjectId.contains('invalid', valid), false)
+  assert.strictEqual(GeObjectId.contains('ffffffffffffffffffffffff', valid), false)
+  assert.strictEqual(GeObjectId.contains(null, null), false)
+})
+
 console.log(`Tests completed: ${passed} passed, ${skipped} skipped, ${failed} failed`)
 if (failed > 0) {
   process.exitCode = 1

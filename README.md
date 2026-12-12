@@ -95,6 +95,45 @@ GeObjectId.decodePoint('030CE81B9C04DDA6A5E00015') //=> { lat: 41.014399, lon: 2
 GeObjectId.decodePoint('invalid')                  //=> {}
 ```
 
+### `isValid(objectId)`
+
+Checks whether a string is a valid `geo-objectid` (24-character hex format **and** decoded coordinates within `lat` `[-90, 90]`, `lon` `[-180, 180]`).
+
+- **Returns:** `boolean`
+
+```js
+GeObjectId.isValid('030ce81b9c04dda6a5e00015') //=> true
+GeObjectId.isValid('ffffffffffffffffffffffff') //=> false (out-of-range coordinates)
+GeObjectId.isValid('invalid')                  //=> false
+```
+
+### `distance(objectIdA, objectIdB)`
+
+Calculates the great-circle distance in **meters** between two valid `geo-objectid` points using the Haversine formula.
+
+- **Returns:** `number | null` — Distance in meters, or `null` if either `objectId` is invalid.
+
+```js
+const a = GeObjectId.encodePoint(41.014399, 28.9855536)
+const b = GeObjectId.encodePoint(41.015399, 28.9855536)
+GeObjectId.distance(a, b) //=> ~111.19 (meters)
+```
+
+### `contains(circleObjectId, pointObjectId)`
+
+Checks whether `pointObjectId` lies within the radius (`rad`, in meters) of `circleObjectId`.
+
+- **Returns:** `boolean` — `true` if `distance(circleObjectId, pointObjectId) <= rad`, or `false` if outside or if either `objectId` is invalid.
+
+```js
+const circle = GeObjectId.encodePoint(41.014399, 28.9855536, 500) // 500m radius
+const nearby = GeObjectId.encodePoint(41.015399, 28.9855536)      // ~111m away
+const far = GeObjectId.encodePoint(41.030000, 28.9855536)         // ~1.73km away
+
+GeObjectId.contains(circle, nearby) //=> true
+GeObjectId.contains(circle, far)    //=> false
+```
+
 ## Encoding Format
 
 The 24-character (12-byte) hexadecimal string is partitioned into three fixed-width segments:

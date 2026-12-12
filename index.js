@@ -17,6 +17,11 @@ const MAX_RAD = 65535 // maximum hexadecimal value of radius, FFFF
 const DEFAULT_RAD_HEX = FILL_STRING.repeat(RAD_PADDING_NUMBER)
 
 const MULTIPLIER = Math.pow(DECIMAL_BASE, FRACTIONAL_LIMIT)
+const MAX_INTEGER_LAT = 2 * LAT_MARGIN * MULTIPLIER
+const MAX_INTEGER_LON = 2 * LON_MARGIN * MULTIPLIER
+
+const EARTH_RADIUS_METERS = 6371000
+const DEG_TO_RAD = Math.PI / 180
 
 const OBJECT_ID_REGEX = /^[a-f\d]{24}$/i
 
@@ -33,6 +38,14 @@ function validateLatLon (lat, lon) {
 
 function validateObjectId (objectId) {
   return typeof objectId === 'string' && OBJECT_ID_REGEX.test(objectId)
+}
+
+function parseSegments (objectId) {
+  return {
+    unsignedIntegerLat: parseInt(objectId.slice(0, 10), HEX_BASE),
+    unsignedIntegerLon: parseInt(objectId.slice(10, 20), HEX_BASE),
+    signedIntegerRad: parseInt(objectId.slice(20, 24), HEX_BASE)
+  }
 }
 
 function normalizeRad (rad) {
@@ -62,9 +75,7 @@ function encodePoint (lat, lon, rad) {
 function decodePoint (objectId) {
   if (!validateObjectId(objectId)) return {}
 
-  const unsignedIntegerLat = parseInt(objectId.slice(0, 10), HEX_BASE)
-  const unsignedIntegerLon = parseInt(objectId.slice(10, 20), HEX_BASE)
-  const signedIntegerRad = parseInt(objectId.slice(20, 24), HEX_BASE)
+  const { unsignedIntegerLat, unsignedIntegerLon, signedIntegerRad } = parseSegments(objectId)
 
   return {
     lat: parseFloat(((unsignedIntegerLat / MULTIPLIER) - LAT_MARGIN).toFixed(FRACTIONAL_LIMIT)),
@@ -73,7 +84,43 @@ function decodePoint (objectId) {
   }
 }
 
+function isValid (objectId) {
+  if (!validateObjectId(objectId)) return false
+
+  const { unsignedIntegerLat, unsignedIntegerLon } = parseSegments(objectId)
+  return unsignedIntegerLat <= MAX_INTEGER_LAT && unsignedIntegerLon <= MAX_INTEGER_LON
+}
+
+function distance (objectIdA, objectIdB) {
+  if (!isValid(objectIdA) || !isValid(objectIdB)) return null
+
+  const pointA = decodePoint(objectIdA)
+  const pointB = decodePoint(objectIdB)
+
+  const dLat = (pointB.lat - pointA.lat) * DEG_TO_RAD
+  const dLon = (pointB.lon - pointA.lon) * DEG_TO_RAD
+  const lat1 = pointA.lat * DEG_TO_RAD
+  const lat2 = pointB.lat * DEG_TO_RAD
+
+  const sinDLat = Math.sin(dLat / 2)
+  const sinDLon = Math.sin(dLon / 2)
+  const h = sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLon * sinDLon
+
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)))
+}
+
+function contains (circleObjectId, pointObjectId) {
+  const dist = distance(circleObjectId, pointObjectId)
+  if (dist === null) return false
+
+  const { rad } = decodePoint(circleObjectId)
+  return dist <= rad
+}
+
 module.exports = {
   encodePoint,
-  decodePoint
+  decodePoint,
+  isValid,
+  distance,
+  contains
 }
