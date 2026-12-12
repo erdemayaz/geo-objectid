@@ -305,6 +305,8 @@ test('isValid accepts valid geo-objectids including corners and uppercase', () =
   assert.strictEqual(GeObjectId.isValid('030CE81B9C04DDA6A5E00015'), true)
   assert.strictEqual(GeObjectId.isValid('000000000000000000000000'), true)
   assert.strictEqual(GeObjectId.isValid('0430e234000861c46800ffff'), true)
+  assert.strictEqual(GeObjectId.isValid('00000000000861c468000000'), true)
+  assert.strictEqual(GeObjectId.isValid('0430e234000000000000ffff'), true)
 })
 
 test('isValid rejects malformed strings, non-strings, and out-of-bounds 24-hex ids', () => {
@@ -316,7 +318,13 @@ test('isValid rejects malformed strings, non-strings, and out-of-bounds 24-hex i
     null,
     undefined,
     12345,
+    true,
+    false,
     {},
+    [],
+    Symbol('id'),
+    () => {},
+    { toString: () => '030ce81b9c04dda6a5e00015' },
     'ffffffffffffffffffffffff',
     '65512345abcdef1234567890',
     '0430e2340100000000000000',
@@ -328,21 +336,56 @@ test('isValid rejects malformed strings, non-strings, and out-of-bounds 24-hex i
 })
 
 // 12. distance tests
-test('distance returns 0 for identical coordinates regardless of radius', () => {
+test('distance returns 0 for identical coordinates regardless of radius or hex case', () => {
   const a = GeObjectId.encodePoint(41.014399, 28.9855536, 10)
   const b = GeObjectId.encodePoint(41.014399, 28.9855536, 500)
   assert.strictEqual(GeObjectId.distance(a, a), 0)
   assert.strictEqual(GeObjectId.distance(a, b), 0)
+  assert.strictEqual(GeObjectId.distance(a, a.toUpperCase()), 0)
 })
 
 test('distance calculates great-circle distance in meters symmetrically', () => {
   const origin = GeObjectId.encodePoint(0, 0)
   const oneDegLon = GeObjectId.encodePoint(0, 1)
-  const distAB = GeObjectId.distance(origin, oneDegLon)
-  const distBA = GeObjectId.distance(oneDegLon, origin)
+  const oneDegLat = GeObjectId.encodePoint(1, 0)
+  const distLon = GeObjectId.distance(origin, oneDegLon)
+  const distLonRev = GeObjectId.distance(oneDegLon, origin)
+  const distLat = GeObjectId.distance(origin, oneDegLat)
 
-  assert.strictEqual(distAB, distBA)
-  assert(Math.abs(distAB - 111194.93) < 1)
+  assert.strictEqual(distLon, distLonRev)
+  assert(Math.abs(distLon - 111194.93) < 1)
+  assert(Math.abs(distLat - 111194.93) < 1)
+})
+
+test('distance accounts for latitude cosine shrinkage at 60 degrees', () => {
+  const a = GeObjectId.encodePoint(60, 0)
+  const b = GeObjectId.encodePoint(60, 1)
+  const dist = GeObjectId.distance(a, b)
+  assert(Math.abs(dist - 55597.46) < 1)
+})
+
+test('distance satisfies triangle inequality and matches real-world city distance', () => {
+  const istanbul = GeObjectId.encodePoint(41.0082, 28.9784)
+  const eskisehir = GeObjectId.encodePoint(39.7767, 30.5206)
+  const ankara = GeObjectId.encodePoint(39.9334, 32.8597)
+
+  const distIstAnk = GeObjectId.distance(istanbul, ankara)
+  const distIstEsk = GeObjectId.distance(istanbul, eskisehir)
+  const distEskAnk = GeObjectId.distance(eskisehir, ankara)
+
+  assert(distIstAnk > 345000 && distIstAnk < 355000)
+  assert(distIstAnk <= distIstEsk + distEskAnk + 1e-6)
+})
+
+test('distance handles poles and antimeridian (+180 / -180) wraparound', () => {
+  const northPoleA = GeObjectId.encodePoint(90, 0)
+  const northPoleB = GeObjectId.encodePoint(90, 180)
+  assert(GeObjectId.distance(northPoleA, northPoleB) < 1e-6)
+
+  const westSide = GeObjectId.encodePoint(0, 179.999)
+  const eastSide = GeObjectId.encodePoint(0, -179.999)
+  const wrapDist = GeObjectId.distance(westSide, eastSide)
+  assert(wrapDist > 220 && wrapDist < 225)
 })
 
 test('distance handles antipodal points without returning NaN', () => {
@@ -355,6 +398,7 @@ test('distance handles antipodal points without returning NaN', () => {
 
 test('distance returns null when either input is invalid', () => {
   const valid = GeObjectId.encodePoint(41.014399, 28.9855536)
+  assert.strictEqual(GeObjectId.distance(valid), null)
   assert.strictEqual(GeObjectId.distance(valid, 'invalid'), null)
   assert.strictEqual(GeObjectId.distance('invalid', valid), null)
   assert.strictEqual(GeObjectId.distance(valid, 'ffffffffffffffffffffffff'), null)
@@ -370,6 +414,37 @@ test('contains checks whether a point lies within the circle radius', () => {
   assert.strictEqual(GeObjectId.contains(center, center), true)
   assert.strictEqual(GeObjectId.contains(center, nearby), true)
   assert.strictEqual(GeObjectId.contains(center, far), false)
+  assert.strictEqual(GeObjectId.contains(center.toUpperCase(), nearby.toUpperCase()), true)
+})
+
+test('contains handles exact radius boundary and asymmetry', () => {
+  const target = GeObjectId.encodePoint(0, 0.01) // ~1111.95m from (0, 0)
+  const justInside = GeObjectId.encodePoint(0, 0, 1112)
+  const justOutside = GeObjectId.encodePoint(0, 0, 1111)
+
+  assert.strictEqual(GeObjectId.contains(justInside, target), true)
+  assert.strictEqual(GeObjectId.contains(justOutside, target), false)
+
+  // Asymmetry: larger circle contains smaller circle center, but not vice versa
+  const smallCircle = GeObjectId.encodePoint(0, 0.001, 10) // ~111m from (0, 0)
+  assert.strictEqual(GeObjectId.contains(justInside, smallCircle), true)
+  assert.strictEqual(GeObjectId.contains(smallCircle, justInside), false)
+})
+
+test('contains works across antimeridian, poles, and clamped max radius', () => {
+  const antimeridianCircle = GeObjectId.encodePoint(0, 179.999, 500)
+  const antimeridianPoint = GeObjectId.encodePoint(0, -179.999)
+  assert.strictEqual(GeObjectId.contains(antimeridianCircle, antimeridianPoint), true)
+
+  const poleCircle = GeObjectId.encodePoint(90, 0, 1)
+  const polePoint = GeObjectId.encodePoint(90, 180)
+  assert.strictEqual(GeObjectId.contains(poleCircle, polePoint), true)
+
+  const maxClampedCircle = GeObjectId.encodePoint(0, 0, 100000) // clamped to 65535m
+  const withinMax = GeObjectId.encodePoint(0, 0.5) // ~55.6km
+  const beyondMax = GeObjectId.encodePoint(0, 0.7) // ~77.8km
+  assert.strictEqual(GeObjectId.contains(maxClampedCircle, withinMax), true)
+  assert.strictEqual(GeObjectId.contains(maxClampedCircle, beyondMax), false)
 })
 
 test('contains with rad 0 matches only exact same coordinates', () => {
@@ -381,11 +456,13 @@ test('contains with rad 0 matches only exact same coordinates', () => {
   assert.strictEqual(GeObjectId.contains(zeroRad, slightlyDifferent), false)
 })
 
-test('contains returns false for invalid inputs', () => {
+test('contains returns false for invalid or missing inputs', () => {
   const valid = GeObjectId.encodePoint(41.014399, 28.9855536, 500)
+  assert.strictEqual(GeObjectId.contains(valid), false)
   assert.strictEqual(GeObjectId.contains(valid, 'invalid'), false)
   assert.strictEqual(GeObjectId.contains('invalid', valid), false)
   assert.strictEqual(GeObjectId.contains('ffffffffffffffffffffffff', valid), false)
+  assert.strictEqual(GeObjectId.contains('0430e2340100000000000000', valid), false)
   assert.strictEqual(GeObjectId.contains(null, null), false)
 })
 
