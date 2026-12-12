@@ -1,11 +1,19 @@
 # geo-objectid
 
-Zero-dependency utility that deterministically encodes geographical coordinates (point or circle) into a 24-character hexadecimal ObjectId string and decodes it back.
+Zero-dependency, fast, and reversible utility that deterministically encodes geographical coordinates (a point or a circle with radius) into a 24-character hexadecimal MongoDB ObjectId string and decodes it back.
+
+## Features
+
+- **Zero dependencies:** Lightweight with no runtime dependencies.
+- **Deterministic & reversible:** Identical inputs always produce the exact same 24-character hex string and decode back to the same values.
+- **High precision:** Preserves up to 8 decimal places (~1.11 mm precision at the equator).
+- **BSON ObjectId compatible:** Produces a valid 24-character lowercase hexadecimal string (12 bytes).
+- **TypeScript ready:** Includes built-in `.d.ts` type definitions for both CommonJS and modern ESM/NodeNext projects.
 
 ## Installation
 
 ```bash
-npm i --save geo-objectid
+npm install geo-objectid
 ```
 
 ## Usage
@@ -15,10 +23,12 @@ npm i --save geo-objectid
 ```js
 import GeObjectId from 'geo-objectid'
 
-console.log(GeObjectId.encodePoint(41.014399, 28.9855536, 21))
+const id = GeObjectId.encodePoint(41.014399, 28.9855536, 21)
+console.log(id)
 //=> '030ce81b9c04dda6a5e00015'
 
-console.log(GeObjectId.decodePoint('030ce81b9c04dda6a5e00015'))
+const point = GeObjectId.decodePoint(id)
+console.log(point)
 //=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
 ```
 
@@ -27,20 +37,80 @@ console.log(GeObjectId.decodePoint('030ce81b9c04dda6a5e00015'))
 ```js
 const GeObjectId = require('geo-objectid')
 
-console.log(GeObjectId.encodePoint(41.014399, 28.9855536, 21))
+const id = GeObjectId.encodePoint(41.014399, 28.9855536, 21)
+console.log(id)
 //=> '030ce81b9c04dda6a5e00015'
+
+const point = GeObjectId.decodePoint(id)
+console.log(point)
+//=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
+```
+
+### TypeScript
+
+```ts
+import GeObjectId, { type GeoPoint } from 'geo-objectid'
+
+const id: string | null = GeObjectId.encodePoint(41.014399, 28.9855536, 21)
+if (id) {
+  const point = GeObjectId.decodePoint(id) as GeoPoint
+  console.log(point.lat, point.lon, point.rad)
+}
 ```
 
 ## API
 
-### `encodePoint(lat: number, lon: number, rad?: number): string | null`
+### `encodePoint(lat, lon, rad?)`
 
-- `lat`: Latitude in `[-90, 90]` (encoded up to 8 decimal places).
-- `lon`: Longitude in `[-180, 180]` (encoded up to 8 decimal places).
-- `rad`: Optional radius clamped to `[0, 65535]` (floored integer, defaults to `0`).
-- Returns a 24-character lowercase hex string, or `null` if `lat`/`lon` are invalid.
+Encodes geographical coordinates and an optional radius into a 24-character lowercase hex string.
 
-### `decodePoint(objectId: string): { lat: number; lon: number; rad: number } | {}`
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `lat` | `number` | Yes | Finite latitude in `[-90, 90]`. Rounded to 8 decimal places. |
+| `lon` | `number` | Yes | Finite longitude in `[-180, 180]`. Rounded to 8 decimal places. |
+| `rad` | `number` | No | Optional radius. Floored to an integer and clamped to `[0, 65535]`. Defaults to `0` if omitted, non-number, `NaN`, or `±Infinity`. |
 
-- `objectId`: 24-character hexadecimal string (case-insensitive).
-- Returns `{ lat, lon, rad }`, or `{}` if `objectId` is invalid.
+- **Returns:** `string | null` — A 24-character lowercase hexadecimal string, or `null` if `lat` or `lon` is not a finite number within range.
+
+```js
+GeObjectId.encodePoint(41.014399, 28.9855536)       //=> '030ce81b9c04dda6a5e00000' (rad defaults to 0)
+GeObjectId.encodePoint(-90, -180, 0)               //=> '000000000000000000000000'
+GeObjectId.encodePoint(90, 180, 65535)             //=> '0430e234000861c46800ffff'
+GeObjectId.encodePoint(91, 0)                      //=> null (out of range)
+```
+
+### `decodePoint(objectId)`
+
+Decodes a 24-character hexadecimal ObjectId string back into coordinates and radius.
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `objectId` | `string` | Yes | 24-character hexadecimal string (case-insensitive). |
+
+- **Returns:** `{ lat: number, lon: number, rad: number } | {}` — The decoded point object, or `{}` if `objectId` is not a valid 24-character hex string.
+
+```js
+GeObjectId.decodePoint('030ce81b9c04dda6a5e00015') //=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
+GeObjectId.decodePoint('030CE81B9C04DDA6A5E00015') //=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
+GeObjectId.decodePoint('invalid')                  //=> {}
+```
+
+## Encoding Format
+
+The 24-character (12-byte) hexadecimal string is partitioned into three fixed-width segments:
+
+| Segment | Length | Range | Encoding |
+| --- | --- | --- | --- |
+| Latitude | 10 hex chars | `[-90, 90]` | `Math.round((lat + 90) * 10^8)` as zero-padded hex |
+| Longitude | 10 hex chars | `[-180, 180]` | `Math.round((lon + 180) * 10^8)` as zero-padded hex |
+| Radius | 4 hex chars | `[0, 65535]` | `rad` as zero-padded hex |
+
+## Notes & Limitations
+
+- **Not unique:** Because encoding is deterministic, identical `(lat, lon, rad)` values always yield the same ObjectId. Avoid using it directly as a unique primary key (`_id`) if multiple records can share the exact same coordinates and radius.
+- **No creation timestamp:** While the output is a valid 12-byte BSON ObjectId string, the leading bytes store latitude data rather than a Unix timestamp, so `ObjectId.getTimestamp()` will not reflect creation time.
+- **Precision limit:** Coordinates with more than 8 decimal places are rounded to 8 decimal places.
+
+## License
+
+[MIT](LICENSE)

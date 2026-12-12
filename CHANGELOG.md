@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to `geo-objectid` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.0] - 2026-12-12
+
+This release is **fully backwards-compatible** for all existing valid inputs and output formats, while fixing coordinate boundary bugs, improving performance, and adding TypeScript support.
+
+### Added
+- **TypeScript support:** Added built-in type definitions (`index.d.ts`) and configured `"types"` in both top-level `package.json` and `"exports"` for modern `nodenext` / `node16` TypeScript resolution.
+- **Scientific notation coordinate support:** Small numbers represented in scientific notation (such as `1e-7`, `1e-8`, `0.00000029`) are now encoded properly instead of returning `null`.
+- **Clean npm package contents:** Added `"files"` to `package.json` so test and benchmark files are excluded from published packages.
+
+### Fixed
+- **Negative boundary coordinates (`-90`, `-180`):** `encodePoint(-90, -180, ...)` now encodes properly instead of incorrectly returning `null`.
+- **Non-finite radius handling:** Passing `Infinity` or `-Infinity` as `rad` now safely defaults to `0` (`0000`), matching `NaN` and non-number behavior (previously `Infinity` was clamped to `65535`).
+- **Floating-point rounding safeguard:** Added `Math.round` around scaled integer coordinate calculations to prevent rare IEEE 754 floating-point artifacts from producing malformed hex strings.
+
+### Changed
+- **Faster encoding & decoding:** Replaced regex coordinate validation and array joining in `encodePoint` with direct numeric range checks and string concatenation, and switched `decodePoint` hex parsing to `parseInt`. Output format and return values remain identical.
+- **Documentation:** Expanded `README.md` with ESM, CommonJS, and TypeScript usage examples, full API parameter tables, encoding layout, and MongoDB ObjectId compatibility notes.
+
+## [1.0.2] - 2023-11-12
+
+- Initial maintained release with `encodePoint` and `decodePoint` for 24-character hex ObjectId coordinate encoding.
