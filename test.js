@@ -86,8 +86,7 @@ test('handles very small coordinates without scientific notation', () => {
   assertRoundTrip(0.000001, -0.000001, 1)
 })
 
-// TODO: Enable after fixing scientific notation handling in encodePoint
-test.skip('handles float multiplication precision edge values cleanly', () => {
+test('handles float multiplication precision edge values cleanly', () => {
   const edgeValues = [
     [0.00000029, 0.00000029],
     [41.00000001, 28.00000001],
@@ -99,8 +98,7 @@ test.skip('handles float multiplication precision edge values cleanly', () => {
   }
 })
 
-// TODO: Enable after fixing scientific notation handling in encodePoint
-test.skip('handles scientific notation numbers (1e-7, 1e-8)', () => {
+test('handles scientific notation numbers (1e-7, 1e-8)', () => {
   assertRoundTrip(1e-7, -1e-7, 0)
   assertRoundTrip(1e-8, -1e-8, 0)
 })
@@ -111,8 +109,7 @@ test('encodes and decodes max positive boundaries (90, 180)', () => {
   assertRoundTrip(90.0, 180.0, 65535)
 })
 
-// TODO: Enable after fixing -90 / -180 boundary regex in index.js
-test.skip('encodes and decodes max negative boundaries (-90, -180)', () => {
+test('encodes and decodes max negative boundaries (-90, -180)', () => {
   assertRoundTrip(-90, -180, 0)
   assertRoundTrip(-90.0, -180.0, 65535)
 })
@@ -168,8 +165,7 @@ test('floors fractional rad values', () => {
   assertRoundTrip(10, 20, 21.1, 21)
 })
 
-// TODO: Enable after fixing Infinity rad handling in normalizeRad
-test.skip('handles NaN and Infinity rad safely as 0', () => {
+test('handles NaN and Infinity rad safely as 0', () => {
   const expected = GeObjectId.encodePoint(10, 20, 0)
   assert.strictEqual(GeObjectId.encodePoint(10, 20, NaN), expected)
   assert.strictEqual(GeObjectId.encodePoint(10, 20, Infinity), expected)
