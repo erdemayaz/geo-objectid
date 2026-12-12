@@ -497,6 +497,125 @@ test('decodePoint with strict: false or empty options keeps backwards-compatible
   assert.strictEqual(emptyOpts.rad, 65535)
 })
 
+// 15. GeoJSON tests
+test('fromGeoJSON and toGeoJSON convert Point and Feature losslessly', () => {
+  const point = { type: 'Point', coordinates: [28.9855536, 41.014399] }
+  const id = GeObjectId.fromGeoJSON(point, 21)
+  assert.strictEqual(id, '030ce81b9c04dda6a5e00015')
+
+  const feature = GeObjectId.toGeoJSON(id)
+  assert.deepStrictEqual(feature, {
+    type: 'Feature',
+    geometry: {
+      type: 'Point',
+      coordinates: [28.9855536, 41.014399]
+    },
+    properties: {
+      rad: 21
+    }
+  })
+
+  assert.strictEqual(GeObjectId.fromGeoJSON(feature), id)
+  assert.strictEqual(GeObjectId.fromGeoJSON(feature, 50), GeObjectId.encodePoint(41.014399, 28.9855536, 50))
+})
+
+test('fromGeoJSON and toGeoJSON return null for invalid inputs', () => {
+  assert.strictEqual(GeObjectId.fromGeoJSON(null), null)
+  assert.strictEqual(GeObjectId.fromGeoJSON({ type: 'Polygon', coordinates: [] }), null)
+  assert.strictEqual(GeObjectId.fromGeoJSON({ type: 'Point', coordinates: [28.98] }), null)
+  assert.strictEqual(GeObjectId.fromGeoJSON({ type: 'Point', coordinates: [200, 41] }), null)
+  assert.strictEqual(GeObjectId.toGeoJSON('invalid'), null)
+  assert.strictEqual(GeObjectId.toGeoJSON('ffffffffffffffffffffffff'), null)
+})
+
+// 16. Binary Uint8Array (toBytes / fromBytes) tests
+test('toBytes and fromBytes perform lossless 12-byte round-trip', () => {
+  const id = '030ce81b9c04dda6a5e00015'
+  const bytes = GeObjectId.toBytes(id)
+
+  assert(bytes instanceof Uint8Array)
+  assert.strictEqual(bytes.length, 12)
+  assert.strictEqual(GeObjectId.fromBytes(bytes), id)
+  assert.strictEqual(GeObjectId.fromBytes(Buffer.from(bytes)), id)
+  assert.strictEqual(GeObjectId.fromBytes(GeObjectId.toBytes(id.toUpperCase())), id)
+})
+
+test('toBytes and fromBytes return null for invalid inputs', () => {
+  assert.strictEqual(GeObjectId.toBytes('invalid'), null)
+  assert.strictEqual(GeObjectId.toBytes('ffffffffffffffffffffffff'), null)
+  assert.strictEqual(GeObjectId.fromBytes(null), null)
+  assert.strictEqual(GeObjectId.fromBytes(new Uint8Array(11)), null)
+  assert.strictEqual(GeObjectId.fromBytes(new Uint8Array(12).fill(0xff)), null)
+})
+
+// 17. boundingBox tests
+test('boundingBox computes enclosing coordinates around circle', () => {
+  const center = GeObjectId.encodePoint(41.014399, 28.9855536, 1000)
+  const box = GeObjectId.boundingBox(center)
+
+  assert(box.minLat < 41.014399 && box.maxLat > 41.014399)
+  assert(box.minLon < 28.9855536 && box.maxLon > 28.9855536)
+
+  const zeroBox = GeObjectId.boundingBox(GeObjectId.encodePoint(41.014399, 28.9855536, 0))
+  assert.deepStrictEqual(zeroBox, {
+    minLat: 41.014399,
+    maxLat: 41.014399,
+    minLon: 28.9855536,
+    maxLon: 28.9855536
+  })
+})
+
+test('boundingBox handles poles, antimeridian, and invalid inputs', () => {
+  const poleBox = GeObjectId.boundingBox(GeObjectId.encodePoint(90, 0, 500))
+  assert.strictEqual(poleBox.minLon, -180)
+  assert.strictEqual(poleBox.maxLon, 180)
+
+  const wrapBox = GeObjectId.boundingBox(GeObjectId.encodePoint(0, 179.999, 500))
+  assert(wrapBox.minLon > 179 && wrapBox.maxLon < -179)
+
+  assert.strictEqual(GeObjectId.boundingBox('invalid'), null)
+  assert.strictEqual(GeObjectId.boundingBox('ffffffffffffffffffffffff'), null)
+})
+
+// 18. nearest & filterWithin tests
+test('nearest and filterWithin select closest and enclosed candidate ids', () => {
+  const target = GeObjectId.encodePoint(41.014399, 28.9855536, 500)
+  const close = GeObjectId.encodePoint(41.015000, 28.9855536) // ~67m
+  const medium = GeObjectId.encodePoint(41.017000, 28.9855536) // ~289m
+  const far = GeObjectId.encodePoint(41.050000, 28.9855536) // ~3.96km
+
+  assert.strictEqual(GeObjectId.nearest(target, ['invalid', far, medium, close]), close)
+  assert.strictEqual(GeObjectId.nearest(target, ['invalid', 'ffffffffffffffffffffffff']), null)
+  assert.strictEqual(GeObjectId.nearest('invalid', [close]), null)
+  assert.strictEqual(GeObjectId.nearest(target, null), null)
+
+  assert.deepStrictEqual(GeObjectId.filterWithin(target, ['invalid', far, medium, close]), [medium, close])
+  assert.deepStrictEqual(GeObjectId.filterWithin('invalid', [close]), [])
+  assert.deepStrictEqual(GeObjectId.filterWithin(target, null), [])
+})
+
+// 19. bearing tests
+test('bearing computes cardinal compass angles accurately', () => {
+  const origin = GeObjectId.encodePoint(0, 0)
+  const north = GeObjectId.encodePoint(1, 0)
+  const east = GeObjectId.encodePoint(0, 1)
+  const south = GeObjectId.encodePoint(-1, 0)
+  const west = GeObjectId.encodePoint(0, -1)
+
+  assert.strictEqual(GeObjectId.bearing(origin, origin), 0)
+  assert(Math.abs(GeObjectId.bearing(origin, north) - 0) < 1e-6)
+  assert(Math.abs(GeObjectId.bearing(origin, east) - 90) < 1e-6)
+  assert(Math.abs(GeObjectId.bearing(origin, south) - 180) < 1e-6)
+  assert(Math.abs(GeObjectId.bearing(origin, west) - 270) < 1e-6)
+})
+
+test('bearing returns null for invalid inputs', () => {
+  const valid = GeObjectId.encodePoint(0, 0)
+  assert.strictEqual(GeObjectId.bearing(valid, 'invalid'), null)
+  assert.strictEqual(GeObjectId.bearing('invalid', valid), null)
+  assert.strictEqual(GeObjectId.bearing(valid, 'ffffffffffffffffffffffff'), null)
+})
+
 console.log(`Tests completed: ${passed} passed, ${skipped} skipped, ${failed} failed`)
 if (failed > 0) {
   process.exitCode = 1

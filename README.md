@@ -139,6 +139,70 @@ GeObjectId.contains(circle, nearby) //=> true
 GeObjectId.contains(circle, far)    //=> false
 ```
 
+### `fromGeoJSON(geoJson, rad?)`
+
+Encodes a GeoJSON `Point` or `Feature<Point>` (`coordinates: [lon, lat]`) into a `geo-objectid`. If `rad` is omitted on a `Feature`, `properties.rad` is used when present.
+
+- **Returns:** `string | null`
+
+```js
+GeObjectId.fromGeoJSON({ type: 'Point', coordinates: [28.9855536, 41.014399] }, 21)
+//=> '030ce81b9c04dda6a5e00015'
+```
+
+### `toGeoJSON(objectId)`
+
+Decodes a valid `geo-objectid` into a GeoJSON `Feature<Point>` with `properties: { rad }`.
+
+- **Returns:** `{ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, lat] }, properties: { rad } } | null`
+
+```js
+GeObjectId.toGeoJSON('030ce81b9c04dda6a5e00015')
+//=> { type: 'Feature', geometry: { type: 'Point', coordinates: [28.9855536, 41.014399] }, properties: { rad: 21 } }
+```
+
+### `toBytes(objectId)` / `fromBytes(bytes)`
+
+Converts between a valid `geo-objectid` string and a 12-byte `Uint8Array` (50% smaller binary representation).
+
+- **Returns:** `Uint8Array | null` (`toBytes`), `string | null` (`fromBytes`)
+
+```js
+const bytes = GeObjectId.toBytes('030ce81b9c04dda6a5e00015') //=> Uint8Array(12)
+GeObjectId.fromBytes(bytes) //=> '030ce81b9c04dda6a5e00015'
+```
+
+### `boundingBox(circleObjectId)`
+
+Computes the bounding box `{ minLat, maxLat, minLon, maxLon }` around `circleObjectId` using its `rad` (in meters).
+
+- **Returns:** `{ minLat: number, maxLat: number, minLon: number, maxLon: number } | null`
+
+```js
+const circle = GeObjectId.encodePoint(41.014399, 28.9855536, 1000)
+GeObjectId.boundingBox(circle)
+```
+
+### `nearest(targetObjectId, candidateIds)` / `filterWithin(circleObjectId, candidateIds)`
+
+- `nearest`: Returns the closest valid candidate ID to `targetObjectId` (or `null` if none are valid).
+- `filterWithin`: Returns all candidate IDs inside `circleObjectId`'s radius.
+
+```js
+const closest = GeObjectId.nearest(targetId, [id1, id2, id3])
+const inside = GeObjectId.filterWithin(circleId, [id1, id2, id3])
+```
+
+### `bearing(fromObjectId, toObjectId)`
+
+Calculates the initial compass bearing in degrees (`0`–`360`, where `0` is North and `90` is East) from `fromObjectId` to `toObjectId`.
+
+- **Returns:** `number | null`
+
+```js
+GeObjectId.bearing(fromId, toId) //=> 0..360
+```
+
 ## Encoding Format
 
 The 24-character (12-byte) hexadecimal string is partitioned into three fixed-width segments:

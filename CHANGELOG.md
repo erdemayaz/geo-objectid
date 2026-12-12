@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Strict decode mode:** Added optional `{ strict?: boolean }` parameter to `decodePoint(objectId, options)`. When `strict: true`, out-of-range 24-character hex strings (such as arbitrary MongoDB ObjectIds) return `{}` instead of out-of-bounds coordinates. Default remains `false` for full backwards compatibility.
+- **GeoJSON support:** Added `fromGeoJSON(geoJson, rad?)` and `toGeoJSON(objectId)` for `Point` and `Feature<Point>` conversion.
+- **12-byte binary support:** Added `toBytes(objectId)` and `fromBytes(bytes)` for compact `Uint8Array` storage and transport.
+- **Bounding box:** Added `boundingBox(circleObjectId)` returning `{ minLat, maxLat, minLon, maxLon }`.
+- **List helpers:** Added `nearest(targetObjectId, candidateIds)` and `filterWithin(circleObjectId, candidateIds)`.
+- **Compass bearing:** Added `bearing(fromObjectId, toObjectId)` returning initial azimuth in `[0, 360)`.
 
 ### Changed
 - **Package metadata:** Normalized `repository` in `package.json` to an object (`npm pkg fix`) to eliminate `npm publish` warnings.
