@@ -5,7 +5,12 @@
     "main": "index.js",
     "types": "./index.d.ts",
     "repository": "erdemayaz/geo-objectid",
-    "exports": "./index.js",
+    "exports": {
+        ".": {
+            "types": "./index.d.ts",
+            "default": "./index.js"
+        }
+    },
     "files": [
         "index.js",
         "index.d.ts",

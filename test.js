@@ -220,6 +220,83 @@ test('returns empty object for non-string decodePoint inputs', () => {
   assert.deepStrictEqual(GeObjectId.decodePoint(12345), {})
   assert.deepStrictEqual(GeObjectId.decodePoint({}), {})
   assert.deepStrictEqual(GeObjectId.decodePoint([]), {})
+  assert.deepStrictEqual(GeObjectId.decodePoint({ toString: () => '030ce81b9c04dda6a5e00015' }), {})
+})
+
+// 7. Corner segment isolation (golden snapshots)
+test('isolates lat, lon, and rad hex segments at all 4 corners', () => {
+  assert.strictEqual(GeObjectId.encodePoint(-90, -180, 0), '000000000000000000000000')
+  assert.strictEqual(GeObjectId.encodePoint(90, 180, 65535), '0430e234000861c46800ffff')
+  assert.strictEqual(GeObjectId.encodePoint(-90, 180, 65535), '00000000000861c46800ffff')
+  assert.strictEqual(GeObjectId.encodePoint(90, -180, 0), '0430e2340000000000000000')
+})
+
+// 8. Special JavaScript numeric edge cases
+test('normalizes -0 inputs to +0 on encode and decode', () => {
+  const originId = GeObjectId.encodePoint(0, 0, 0)
+  const negZeroId = GeObjectId.encodePoint(-0, -0, -0)
+  assert.strictEqual(negZeroId, originId)
+
+  const decoded = GeObjectId.decodePoint(negZeroId)
+  assert.strictEqual(Object.is(decoded.lat, 0), true)
+  assert.strictEqual(Object.is(decoded.lon, 0), true)
+  assert.strictEqual(Object.is(decoded.rad, 0), true)
+})
+
+test('handles Number.MIN_VALUE and Number.EPSILON cleanly', () => {
+  const originId = GeObjectId.encodePoint(0, 0, 0)
+  assert.strictEqual(GeObjectId.encodePoint(Number.MIN_VALUE, Number.MIN_VALUE, 0), originId)
+  assert.strictEqual(GeObjectId.encodePoint(Number.EPSILON, -Number.EPSILON, 0), originId)
+})
+
+test('handles negative fractional and MAX_SAFE_INTEGER rad values', () => {
+  assertRoundTrip(10, 20, -0.5, 0)
+  assertRoundTrip(10, 20, 65535.9, 65535)
+  assertRoundTrip(10, 20, Number.MAX_SAFE_INTEGER, 65535)
+})
+
+// 9. Additional decodePoint format and boundary checks
+test('rejects 24-char hex strings with surrounding whitespace or newlines', () => {
+  assert.deepStrictEqual(GeObjectId.decodePoint(' 030ce81b9c04dda6a5e00015'), {})
+  assert.deepStrictEqual(GeObjectId.decodePoint('030ce81b9c04dda6a5e00015 '), {})
+  assert.deepStrictEqual(GeObjectId.decodePoint('030ce81b9c04dda6a5e00015\n'), {})
+})
+
+test('decodes extreme 24-char hex strings deterministically without throwing', () => {
+  assert.deepStrictEqual(GeObjectId.decodePoint('000000000000000000000000'), {
+    lat: -90,
+    lon: -180,
+    rad: 0
+  })
+
+  const maxHexDecoded = GeObjectId.decodePoint('ffffffffffffffffffffffff')
+  assert.strictEqual(typeof maxHexDecoded.lat, 'number')
+  assert.strictEqual(typeof maxHexDecoded.lon, 'number')
+  assert.strictEqual(maxHexDecoded.rad, 65535)
+})
+
+// 10. Deterministic seeded property-based round-trip test
+test('survives 1000 deterministic pseudo-random round-trips within 1e-8 precision', () => {
+  let seed = 123456789
+  function nextRandom () {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 0x100000000
+  }
+
+  for (let i = 0; i < 1000; i++) {
+    const lat = (nextRandom() * 180) - 90
+    const lon = (nextRandom() * 360) - 180
+    const rad = Math.floor(nextRandom() * 70000) - 2000
+    const expectedRad = Math.min(65535, Math.max(0, rad))
+
+    const objectId = GeObjectId.encodePoint(lat, lon, rad)
+    assertValidObjectId(objectId)
+
+    const decoded = GeObjectId.decodePoint(objectId)
+    assert(Math.abs(decoded.lat - lat) <= 1e-8, `lat mismatch at ${i}: ${decoded.lat} vs ${lat}`)
+    assert(Math.abs(decoded.lon - lon) <= 1e-8, `lon mismatch at ${i}: ${decoded.lon} vs ${lon}`)
+    assert.strictEqual(decoded.rad, expectedRad)
+  }
 })
 
 console.log(`Tests completed: ${passed} passed, ${skipped} skipped, ${failed} failed`)
