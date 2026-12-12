@@ -5,6 +5,16 @@ All notable changes to `geo-objectid` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-12
+
+This minor release adds three zero-dependency helper functions without breaking any existing APIs.
+
+### Added
+- **`isValid(objectId)`:** Validates both 24-character hex format and coordinate bounds (`lat` in `[-90, 90]`, `lon` in `[-180, 180]`), distinguishing real `geo-objectid` values from arbitrary 24-hex strings.
+- **`distance(objectIdA, objectIdB)`:** Computes great-circle distance in meters between two valid `geo-objectid` values using the Haversine formula (returns `null` if either input is invalid).
+- **`contains(circleObjectId, pointObjectId)`:** Checks whether a point lies within the `rad` radius (in meters) of a circle `geo-objectid`.
+- **TypeScript definitions:** Added signatures for `isValid`, `distance`, and `contains` in `index.d.ts`.
+
 ## [1.1.0] - 2026-12-12
 
 This release is **fully backwards-compatible** for all existing valid inputs and output formats, while fixing coordinate boundary bugs, improving performance, and adding TypeScript support.
