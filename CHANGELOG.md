@@ -5,6 +5,15 @@ All notable changes to `geo-objectid` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-12
+
+### Added
+- **Strict decode mode:** Added optional `{ strict?: boolean }` parameter to `decodePoint(objectId, options)`. When `strict: true`, out-of-range 24-character hex strings (such as arbitrary MongoDB ObjectIds) return `{}` instead of out-of-bounds coordinates. Default remains `false` for full backwards compatibility.
+
+### Changed
+- **Package metadata:** Normalized `repository` in `package.json` to an object (`npm pkg fix`) to eliminate `npm publish` warnings.
+- **CI & Docs:** Added TypeScript `.d.ts` strict type-checking in CI and documented Haversine spherical tolerance (~0.3%–0.5%) and `distance()` usage for radii beyond `65,535` meters in `README.md`.
+
 ## [1.2.0] - 2026-12-12
 
 This minor release adds three zero-dependency helper functions without breaking any existing APIs.

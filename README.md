@@ -79,20 +79,22 @@ GeObjectId.encodePoint(90, 180, 65535)             //=> '0430e234000861c46800fff
 GeObjectId.encodePoint(91, 0)                      //=> null (out of range)
 ```
 
-### `decodePoint(objectId)`
+### `decodePoint(objectId, options?)`
 
 Decodes a 24-character hexadecimal ObjectId string back into coordinates and radius.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `objectId` | `string` | Yes | 24-character hexadecimal string (case-insensitive). |
+| `options.strict` | `boolean` | No | When `true`, validates coordinate bounds via `isValid` and returns `{}` for out-of-range 24-hex strings. Defaults to `false`. |
 
-- **Returns:** `{ lat: number, lon: number, rad: number } | {}` — The decoded point object, or `{}` if `objectId` is not a valid 24-character hex string.
+- **Returns:** `{ lat: number, lon: number, rad: number } | {}` — The decoded point object, or `{}` if `objectId` is invalid.
 
 ```js
-GeObjectId.decodePoint('030ce81b9c04dda6a5e00015') //=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
-GeObjectId.decodePoint('030CE81B9C04DDA6A5E00015') //=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
-GeObjectId.decodePoint('invalid')                  //=> {}
+GeObjectId.decodePoint('030ce81b9c04dda6a5e00015')                 //=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
+GeObjectId.decodePoint('030CE81B9C04DDA6A5E00015')                 //=> { lat: 41.014399, lon: 28.9855536, rad: 21 }
+GeObjectId.decodePoint('ffffffffffffffffffffffff', { strict: true }) //=> {}
+GeObjectId.decodePoint('invalid')                                  //=> {}
 ```
 
 ### `isValid(objectId)`
@@ -109,7 +111,7 @@ GeObjectId.isValid('invalid')                  //=> false
 
 ### `distance(objectIdA, objectIdB)`
 
-Calculates the great-circle distance in **meters** between two valid `geo-objectid` points using the Haversine formula.
+Calculates the great-circle distance in **meters** between two valid `geo-objectid` points using the Haversine formula (`R = 6371000 m`). Because it uses a spherical Earth model rather than WGS84 ellipsoid, distances may differ by ~0.3%–0.5% over long spans.
 
 - **Returns:** `number | null` — Distance in meters, or `null` if either `objectId` is invalid.
 
@@ -117,6 +119,9 @@ Calculates the great-circle distance in **meters** between two valid `geo-object
 const a = GeObjectId.encodePoint(41.014399, 28.9855536)
 const b = GeObjectId.encodePoint(41.015399, 28.9855536)
 GeObjectId.distance(a, b) //=> ~111.19 (meters)
+
+// For radii larger than 65,535 meters (16-bit rad limit):
+const within150km = GeObjectId.distance(a, b) <= 150000
 ```
 
 ### `contains(circleObjectId, pointObjectId)`

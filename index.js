@@ -72,8 +72,9 @@ function encodePoint (lat, lon, rad) {
   return latHex + lonHex + radHex
 }
 
-function decodePoint (objectId) {
-  if (!validateObjectId(objectId)) return {}
+function decodePoint (objectId, options) {
+  const strict = Boolean(options && options.strict)
+  if (strict ? !isValid(objectId) : !validateObjectId(objectId)) return {}
 
   const { unsignedIntegerLat, unsignedIntegerLon, signedIntegerRad } = parseSegments(objectId)
 

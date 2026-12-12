@@ -466,6 +466,37 @@ test('contains returns false for invalid or missing inputs', () => {
   assert.strictEqual(GeObjectId.contains(null, null), false)
 })
 
+// 14. decodePoint strict option tests
+test('decodePoint with strict: true rejects out-of-range 24-hex strings while preserving valid ones', () => {
+  assert.deepStrictEqual(GeObjectId.decodePoint('030ce81b9c04dda6a5e00015', { strict: true }), {
+    lat: 41.014399,
+    lon: 28.9855536,
+    rad: 21
+  })
+  assert.deepStrictEqual(GeObjectId.decodePoint('000000000000000000000000', { strict: true }), {
+    lat: -90,
+    lon: -180,
+    rad: 0
+  })
+  assert.deepStrictEqual(GeObjectId.decodePoint('0430e234000861c46800ffff', { strict: true }), {
+    lat: 90,
+    lon: 180,
+    rad: 65535
+  })
+
+  assert.deepStrictEqual(GeObjectId.decodePoint('ffffffffffffffffffffffff', { strict: true }), {})
+  assert.deepStrictEqual(GeObjectId.decodePoint('65512345abcdef1234567890', { strict: true }), {})
+  assert.deepStrictEqual(GeObjectId.decodePoint('0430e2340100000000000000', { strict: true }), {})
+  assert.deepStrictEqual(GeObjectId.decodePoint('invalid', { strict: true }), {})
+})
+
+test('decodePoint with strict: false or empty options keeps backwards-compatible behavior', () => {
+  const nonStrict = GeObjectId.decodePoint('ffffffffffffffffffffffff', { strict: false })
+  const emptyOpts = GeObjectId.decodePoint('ffffffffffffffffffffffff', {})
+  assert.strictEqual(nonStrict.rad, 65535)
+  assert.strictEqual(emptyOpts.rad, 65535)
+})
+
 console.log(`Tests completed: ${passed} passed, ${skipped} skipped, ${failed} failed`)
 if (failed > 0) {
   process.exitCode = 1
